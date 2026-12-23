@@ -73,3 +73,13 @@ class PreferencesTest(unittest.TestCase):
 
         assert(self.info == p.get(1, 2, 4))
         assert(self.info == p.get(1, 3, 3))
+        # Next season starts with a lower episode number
+        assert(self.info == p.get(1, 3, 1))
+
+    def test_get_prefers_latest(self):
+        p = Preferences(None, None)
+        for season, episode in ((1, 2), (1, 10), (2, 5)):
+            p.set(1, season, episode, (season, episode))
+        assert((1, 10) == p.get(1, 2, 1))
+        assert((1, 2) == p.get(1, 1, 9))
+        assert((2, 5) == p.get(1, 3, 1))

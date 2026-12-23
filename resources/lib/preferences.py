@@ -22,17 +22,15 @@ class Preferences():
 
     def get(self, show: str, season: int, episode: int) -> Optional[Dict]:
         # Strings to allow for storing as JSON (easier debugging than binary formats)
-        show_str = str(show)
+        seasons = self._storage.get(str(show), {})
 
-        if show_str not in self._storage.keys():
+        # The latest episode up to this one, in an earlier season any episode
+        found = [(int(s), int(e)) for s in seasons for e in seasons[s]
+                 if int(s) >= 0 and (int(s), int(e)) <= (season, episode)]
+        if not found:
             return None
-        for s in reversed(range(0, season+1)):
-            for e in reversed(range(0, episode+1)):
-                try:
-                    info = self._storage[show_str][str(s)][str(e)]
-                    return info
-                except KeyError:
-                    pass
+        s, e = max(found)
+        return seasons[str(s)][str(e)]
 
     def set(self, show: str, season: int, episode: int, info: Any) -> None:
         # Strings to allow for storing as JSON (easier debugging than binary formats)
