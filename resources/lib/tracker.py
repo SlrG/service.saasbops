@@ -4,6 +4,7 @@ from typing import Optional, Tuple
 import xbmcaddon
 import os
 
+from .folders import folder_key
 from .kodi_rpc import get_item_info, get_properties
 from .periodic_updater import PeriodicUpdater
 from .preferences import Preferences
@@ -68,7 +69,7 @@ def preference_key(item_info) -> Tuple:
         if show:
             return show, item_info["season"], item_info["episode"]
     # Not in the library: one preference per folder
-    return os.path.dirname(item_info["file"]), 1, 1
+    return folder_key(os.path.dirname(item_info["file"])), 1, 1
 
 
 # Number of updates to wait for Kodi to switch to the streams we selected.

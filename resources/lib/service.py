@@ -6,6 +6,7 @@ import xbmc
 import xbmcaddon
 
 from . import storage
+from .folders import convert_paths
 from .player import SaasbopsPlayer
 from .preferences import Preferences
 from .tracker import Tracker
@@ -25,7 +26,7 @@ def run():
     os.makedirs(storage_path, exist_ok=True)
 
     preferences = Preferences(
-        lambda: storage.load(data_filename),
+        lambda: convert_paths(storage.load(data_filename)),
         lambda data: storage.save(data_filename, data))
     periodic_updater = PeriodicUpdater(1, None)
     tracker = Tracker(periodic_updater, preferences)

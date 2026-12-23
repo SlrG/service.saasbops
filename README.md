@@ -19,6 +19,11 @@ Just select whatever audio/subtitle you want for your episode in a series
 (while it is playing) and this addon will remember and reapply the same
 settings when playing other episodes from the same series.
 
+Video files which are not in the library are remembered by the name of
+their folder, not by its path. So the selection is kept when the folder is
+moved, but not when it is renamed. For names like "Season 1" the parent
+folder is included.
+
 ## Background of the original Author
 
 I like to watch movies/series with the orignal audio and Dutch (preferred)
