@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.abspath(
     os.path.join(os.path.dirname(__file__), '..')))  # nopep8
 
 from resources.lib import kodi_rpc, service, storage, tracker
+from resources.lib.player import SaasbopsPlayer
 from resources.lib.preferences import Preferences
 
 
@@ -107,6 +108,11 @@ class PlaybackTest(unittest.TestCase):
         self.tracker.set_audio_stream.assert_called_once_with(1)
         self.tracker.set_subtitle_stream.assert_not_called()
 
+    def test_old_entry_without_subtitles_is_no_choice(self):
+        self.preferences.set(7, 1, 1, {"audio": GER, "subtitle": {}})
+        self.start(2, [GER], [SUB_GER], SUB_GER)
+        self.tracker.set_subtitle_stream.assert_not_called()
+
     def test_slow_switch_after_resume_is_not_a_choice(self):
         self.start(1, [GER, JPN], [])
         self.select_audio(1)
@@ -168,6 +174,14 @@ class PlaybackTest(unittest.TestCase):
         error = '{"jsonrpc":"2.0","id":1,"error":{"message":"no result"}}'
         with patch.object(kodi_rpc.xbmc, "executeJSONRPC", return_value=error):
             self.tracker._update_item()
+
+
+class PlayerCallbackTest(unittest.TestCase):
+
+    def test_kodi_can_call_the_seek_callbacks(self):
+        player = SaasbopsPlayer.__new__(SaasbopsPlayer)
+        player.onPlayBackSeek(1000, 500)
+        player.onPlayBackSeekChapter(2)
 
 
 class SubtitleSeekTest(unittest.TestCase):

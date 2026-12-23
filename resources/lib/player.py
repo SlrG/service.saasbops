@@ -41,8 +41,8 @@ class SaasbopsPlayer(xbmc.Player):
     def onPlayBackResumed(self):
         logger.debug("--> onPlayBackResumed")
 
-    def onPlayBackSeek(self):
+    def onPlayBackSeek(self, time, seekOffset):
         logger.debug("--> onPlayBackSeek")
 
-    def onPlayBackSeekChapter(self):
+    def onPlayBackSeekChapter(self, chapter):
         logger.debug("--> onPlayBackSeekChapter")

@@ -150,6 +150,9 @@ class Tracker():
         self.audio = item_props["currentaudiostream"]
         self.subtitle = self._get_subtitle(item_props)
         self.wanted = dict(self.preferences.get(*key) or {})
+        if self.wanted.get("subtitle") == {}:
+            # Stored by older versions for files without subtitles, no choice
+            del self.wanted["subtitle"]
         logger.debug("Initial stored info: %s", self.wanted)
 
         if "audio" in self.wanted:
@@ -165,7 +168,7 @@ class Tracker():
                 self.audio = audio
 
         if "subtitle" in self.wanted:
-            subtitle = self.wanted["subtitle"] or None
+            subtitle = self.wanted["subtitle"]
             stream = None
             if subtitle:
                 stream = find_subtitle_stream(subtitle, item_props["subtitles"])
