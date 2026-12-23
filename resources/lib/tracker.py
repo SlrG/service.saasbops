@@ -57,14 +57,19 @@ class Tracker():
     def __init__(self, periodic_updater: PeriodicUpdater, preferences: Preferences):
         logger.debug("--> Tracker Init")
         self.preferences = preferences
+
         self.periodic_updater = periodic_updater
         periodic_updater._callback = self._update_item  # Hmmm
-        self.audio = None
-        self.subtitle = None
+
         self.set_audio_stream = None
         self.set_subtitle_stream = None
 
+        self.first_update = True
+        self.audio = None
+        self.subtitle = None
+
     def _reset(self):
+        self.first_update = True
         self.audio = None
         self.subtitle = None
 
@@ -78,7 +83,7 @@ class Tracker():
         logger.debug(sub)
         return sub
 
-    def _update_item(self, initial: bool = False):
+    def _update_item(self):
         logger.debug("--> Update item")
 
         item_info = get_item_info()
@@ -111,14 +116,13 @@ class Tracker():
             current_subtitle = self._get_subtitle(item_props)
             current_percentage = item_props["percentage"]
 
-            logger.debug(
-				"percentage: %.1f", current_percentage)
+            logger.debug("percentage: %.1f", current_percentage)
             logger.debug(
                 "audio: %d, %s, %s", current_audio["index"], current_audio["language"], current_audio["name"])
             logger.debug(
                 "subtitle: %s", f'{current_subtitle["index"]}, {current_subtitle["language"]}, {current_subtitle["name"]}' if current_subtitle else "subtitles disabled")
 
-            if initial:
+            if self.first_update:
                 self.audio = current_audio
                 self.subtitle = current_subtitle
 
@@ -149,13 +153,13 @@ class Tracker():
                         logger.debug(item_props["subtitles"])
                         stream = find_subtitle_stream(
                             stored_info["subtitle"], item_props["subtitles"])
-                        logger.debug("Setting subtitlestream: %d, %s", stream,
+                        logger.debug("Setting subtitlestream: %s, %s", stream,
                                      f'{stored_info["subtitle"]["language"]}, {stored_info["subtitle"]["name"]}' if stored_info["subtitle"] else "subtitles disabled")
                         enabled = stored_info["subtitle"] is not None
                         if stream is not None and self.set_subtitle_stream:
                             self.set_subtitle_stream(enabled, stream)
 
-            if not initial and current_percentage > 2:
+            if not self.first_update and current_percentage > 2:
                 # Check for changes and store if different cause it is what the user specified
                 if not same_audio(self.audio, current_audio) or not same_subtitle(self.subtitle, current_subtitle):
                     logger.debug("same_audio: %s\n    %s\n    %s", same_audio(
@@ -168,13 +172,15 @@ class Tracker():
                     self.audio = current_audio
                     self.subtitle = current_subtitle
 
+            self.first_update = False
         except Exception as e:
             logger.error(e)
 
     def start(self):
         logger.debug("--> Start")
         self._reset()
-        self._update_item(initial=True)
+        # First update will be done at first periodic update
+        # which is a bit later, but Kodi sometimes seems to need some time?
         self.periodic_updater.start()
 
     def stop(self):
