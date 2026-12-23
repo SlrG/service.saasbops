@@ -136,7 +136,7 @@ class PlaybackTest(unittest.TestCase):
             self.tracker.set_audio_stream.reset_mock()
             self.props["currentaudiostream"] = GER
             self.item = item(show, episode)
-            self.tick()
+            self.tick(2)  # The second update checks again for late addons
 
         play("A", 1)
         self.select_audio(1)
@@ -145,6 +145,23 @@ class PlaybackTest(unittest.TestCase):
         self.tracker.set_audio_stream.assert_not_called()
         play("A", 2)
         self.tracker.set_audio_stream.assert_called_once_with(1)
+
+    def test_addon_switching_late_is_overruled(self):
+        """Nakamori restores streams by index, which can be the wrong one"""
+        self.preferences.set("title:A", 1, 1, {"audio": GER, "subtitle": SUB_GER})
+        self.start(1, [GER, JPN], [SUB_GER, SUB_ENG], SUB_GER)
+        self.item.update(tvshowid=-1, showtitle="A")
+        self.tracker.start()
+        self.tick()
+        self.select_audio(1)
+        self.select_sub(True, 1)
+        self.watch()
+        self.assertEqual(self.props["currentaudiostream"], GER)
+        self.assertEqual(self.props["currentsubtitle"], SUB_GER)
+        # Later changes are made by the user
+        self.select_audio(1)
+        self.watch()
+        self.assertEqual(self.preferences.get("title:A", 1, 1)["audio"], JPN)
 
     def test_failed_rpc_is_survived(self):
         self.start(1, [GER], [])

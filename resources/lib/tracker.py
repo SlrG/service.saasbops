@@ -52,6 +52,10 @@ def find_subtitle_stream(requested_subtitle, subtitles) -> Optional[int]:
     return None
 
 
+# Prefix for shows which are only known by their title
+ADDON_SHOW = "title:"
+
+
 def preference_key(item_info) -> Tuple:
     """Show, season and episode under which the selection is stored"""
     if item_info["type"] == "episode":
@@ -60,7 +64,7 @@ def preference_key(item_info) -> Tuple:
             # Played by an addon like Nakamori. The ID is -1 for all shows, only
             # the title tells them apart.
             title = item_info.get("showtitle")
-            show = "title:" + title if title else None
+            show = ADDON_SHOW + title if title else None
         if show:
             return show, item_info["season"], item_info["episode"]
     # Not in the library: one preference per folder
@@ -88,6 +92,7 @@ class Tracker():
 
     def _reset(self):
         self.first_update = True
+        self.check_again = False
         self.settle = 0
         # What is expected to be active, anything else was selected by the user
         self.audio = None
@@ -127,6 +132,11 @@ class Tracker():
             if self.first_update:
                 # Only one attempt, repeating it would seek again and again
                 self.first_update = False
+                self._apply_stored(key, item_props)
+                self.check_again = str(key[0]).startswith(ADDON_SHOW)
+            elif self.check_again:
+                # The addon may have selected its own streams in the meantime
+                self.check_again = False
                 self._apply_stored(key, item_props)
             elif self.settle > 0:
                 self.settle -= 1
