@@ -29,6 +29,7 @@ class SaasbopsPlayer(xbmc.Player):
 
     def onPlayBackEnded(self):
         logger.debug("--> onPlayBackEnded")
+        self._tracker.stop()
 
     def onPlayBackStopped(self):
         logger.debug("--> onPlayBackStopped")

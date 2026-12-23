@@ -1,14 +1,11 @@
-import json
 import logging
 import os
 from resources.lib.periodic_updater import PeriodicUpdater
-from typing import Any, Dict
 
 import xbmc
 import xbmcaddon
 
-from .kodi_rpc import do_rpc
-
+from . import storage
 from .player import SaasbopsPlayer
 from .preferences import Preferences
 from .tracker import Tracker
@@ -27,28 +24,9 @@ def run():
     logger.debug("Data filename: %s", data_filename)
     os.makedirs(storage_path, exist_ok=True)
 
-    def load():
-        try:
-            with open(data_filename) as data_file:
-                data = json.load(data_file)
-                logger.debug("Read data from: %s", data_filename)
-                return data
-        except:
-            logger.debug(
-                "Data file %s did not exist return empty dict", data_filename)
-            return {}
-
-    def save(data):
-        try:
-            with open(data_filename, 'w') as data_file:
-                logger.debug(data)
-                json.dump(data, data_file, indent=2)
-                logger.debug("Written: %s", data_filename)
-        except Exception as e:
-            logger.exception(e)
-            logger.error("Failed writing data file: %s", data_filename)
-
-    preferences = Preferences(load, save)
+    preferences = Preferences(
+        lambda: storage.load(data_filename),
+        lambda data: storage.save(data_filename, data))
     periodic_updater = PeriodicUpdater(1, None)
     tracker = Tracker(periodic_updater, preferences)
     player = SaasbopsPlayer(tracker)
@@ -58,13 +36,16 @@ def run():
         player.setAudioStream(stream)
 
     def set_subtitle_stream(enabled, stream):
-        player.showSubtitles = enabled
-        if enabled:
-            player.setSubtitleStream(stream)
-        # For some reason subtitle changes take a while to start working
-        # Since this should happen only at the beginning of an episode
-        # just go back to the beginning and they will work "instantly"
-        player.seekTime(0)
+        if not enabled:
+            player.showSubtitles(False)
+            return
+        player.setSubtitleStream(stream)
+        player.showSubtitles(True)
+        # For some reason subtitle changes take a while to start working,
+        # after a seek they work "instantly". Go back to the beginning, but
+        # keep the position when playback was resumed somewhere later.
+        position = player.getTime()
+        player.seekTime(position if position > 10 else 0)
 
     tracker.set_audio_stream = set_audio_stream
     tracker.set_subtitle_stream = set_subtitle_stream

@@ -1,12 +1,13 @@
 
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional
 import json
 
 import xbmc
 
 sequence = 0
 
-def do_rpc(method: str, params: Dict) -> Tuple[bool, Any]:
+def do_rpc(method: str, params: Dict) -> Optional[Any]:
+    """Return the result or None if the call failed"""
     global sequence
     jsonrpc = {
         "jsonrpc": "2.0",
@@ -15,8 +16,7 @@ def do_rpc(method: str, params: Dict) -> Tuple[bool, Any]:
         "params": params
     }
     sequence += 1
-    response = xbmc.executeJSONRPC(json.dumps(jsonrpc))
-    return json.loads(response) if "result" in response else None
+    return json.loads(xbmc.executeJSONRPC(json.dumps(jsonrpc))).get("result")
 
 def get_item_info():
     result = do_rpc("Player.GetItem", {"playerid": 1,
@@ -124,7 +124,7 @@ def get_item_info():
                                         #    "customproperties",
                                         #    "albumduration"
                                            ]})
-    return result["result"]["item"] if not None else None
+    return result.get("item") if result else None
 
 
 def get_properties():
@@ -157,5 +157,5 @@ def get_properties():
                                                 #  "videostreams",
                                                 #  "cachepercentage"
                                              ]})
-    return result["result"] if not None else None
+    return result
 

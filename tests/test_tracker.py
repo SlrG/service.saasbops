@@ -3,6 +3,8 @@ import sys
 import unittest
 from unittest.mock import Mock
 
+import kodi_stubs  # noqa: F401
+
 # This line needs to be _before_ referencing resources.lib.*
 sys.path.insert(0, os.path.abspath(
     os.path.join(os.path.dirname(__file__), '..')))  # nopep8

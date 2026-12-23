@@ -52,6 +52,11 @@ def find_subtitle_stream(requested_subtitle, subtitles) -> Optional[int]:
     return None
 
 
+# Number of updates to wait for Kodi to switch to the streams we selected.
+# Otherwise the old ones could be mistaken for a choice of the user.
+SETTLE_UPDATES = 5
+
+
 class Tracker():
 
     def __init__(self, periodic_updater: PeriodicUpdater, preferences: Preferences):
@@ -64,117 +69,116 @@ class Tracker():
         self.set_audio_stream = None
         self.set_subtitle_stream = None
 
-        self.first_update = True
-        self.audio = None
-        self.subtitle = None
+        self._reset()
 
     def _reset(self):
         self.first_update = True
+        self.settle = 0
+        # What is expected to be active, anything else was selected by the user
         self.audio = None
         self.subtitle = None
-
-    def _get_audio(self, properties):
-        return properties["currentaudiostream"]
+        # The choices of the user. A part is missing as long as it is unknown
+        self.wanted = {}
 
     def _get_subtitle(self, properties):
-        if properties["subtitleenabled"] == False:
+        """Current subtitle or None if disabled or if there are none"""
+        if not properties["subtitleenabled"]:
             return None
-        sub = properties["currentsubtitle"]
-        logger.debug(sub)
-        return sub
+        return properties["currentsubtitle"] or None
 
     def _update_item(self):
         logger.debug("--> Update item")
-
-        item_info = get_item_info()
-        item_type = item_info["type"]
-
-        if item_type != "episode" and item_type != "unknown":
-            logger.debug("Not an episode: %s", item_type)
-            return
-
         try:
-            file = item_info["file"]
+            item_info = get_item_info()
+            item_props = get_properties()
+            if not item_info or not item_props:
+                logger.debug("No information about the current item")
+                return
 
-            filename = os.path.basename(file)
-            path = os.path.dirname(file)
+            item_type = item_info["type"]
+            if item_type not in ("episode", "unknown"):
+                logger.debug("Not an episode: %s", item_type)
+                return
+
+            if not item_props["currentaudiostream"]:
+                logger.debug("No audio stream (yet)")
+                return
 
             if item_type == "episode":
-                show_id = item_info["tvshowid"]
-                season = item_info["season"]
-                episode = item_info["episode"]
+                key = (item_info["tvshowid"],
+                       item_info["season"], item_info["episode"])
             else:
-                show_id = path
-                season = 1
-                episode = 1
+                # Not in the library: one preference per folder
+                key = (os.path.dirname(item_info["file"]), 1, 1)
 
-            logger.debug("path: %s, filename: %s, show: %s, season:%d, episode:%d",
-                         path, filename, show_id, season, episode)
-
-            item_props = get_properties()
-            current_audio = self._get_audio(item_props)
-            current_subtitle = self._get_subtitle(item_props)
-            current_percentage = item_props["percentage"]
-
-            logger.debug("percentage: %.1f", current_percentage)
-            logger.debug(
-                "audio: %d, %s, %s", current_audio["index"], current_audio["language"], current_audio["name"])
-            logger.debug(
-                "subtitle: %s", f'{current_subtitle["index"]}, {current_subtitle["language"]}, {current_subtitle["name"]}' if current_subtitle else "subtitles disabled")
+            logger.debug("file: %s, show/season/episode: %s, percentage: %.1f",
+                         item_info["file"], key, item_props["percentage"])
 
             if self.first_update:
-                self.audio = current_audio
-                self.subtitle = current_subtitle
-
-                stored_info = self.preferences.get(show_id, season, episode)
-                logger.debug("Initial stored info: %s", stored_info)
-
-                if stored_info is not None:
-                    # Will match the stored settings
-                    self.audio = stored_info["audio"]
-                    self.subtitle = stored_info["subtitle"]
-
-                    if not same_audio(stored_info["audio"], current_audio):
-                        logger.info(
-                            "Current audio is different from data audio -> Overriding audio")
-                        logger.debug(stored_info["audio"])
-                        logger.debug(item_props["audiostreams"])
-                        stream = find_audio_stream(
-                            stored_info["audio"], item_props["audiostreams"])
-                        if stream is not None and self.set_audio_stream:
-                            logger.debug("Setting audiostream: %d, %s, %s", stream,
-                                         stored_info["audio"]["language"], stored_info["audio"]["name"])
-                            self.set_audio_stream(stream)
-
-                    if not same_subtitle(stored_info["subtitle"], current_subtitle):
-                        logger.info(
-                            "Current subtitle is different from data subtitle -> Overriding subtitle")
-                        logger.debug(stored_info["subtitle"])
-                        logger.debug(item_props["subtitles"])
-                        stream = find_subtitle_stream(
-                            stored_info["subtitle"], item_props["subtitles"])
-                        logger.debug("Setting subtitlestream: %s, %s", stream,
-                                     f'{stored_info["subtitle"]["language"]}, {stored_info["subtitle"]["name"]}' if stored_info["subtitle"] else "subtitles disabled")
-                        enabled = stored_info["subtitle"] is not None
-                        if stream is not None and self.set_subtitle_stream:
-                            self.set_subtitle_stream(enabled, stream)
-
-            if not self.first_update and current_percentage > 2:
-                # Check for changes and store if different cause it is what the user specified
-                if not same_audio(self.audio, current_audio) or not same_subtitle(self.subtitle, current_subtitle):
-                    logger.debug("same_audio: %s\n    %s\n    %s", same_audio(
-                        self.audio, current_audio), self.audio, current_audio)
-                    logger.debug("same_subtitle: %s\n    %s\n    %s", same_subtitle(
-                        self.subtitle, current_subtitle), self.subtitle, current_subtitle)
-                    self.preferences.set(show_id, season, episode, {
-                        "audio": current_audio, "subtitle": current_subtitle})
-
-                    self.audio = current_audio
-                    self.subtitle = current_subtitle
-
-            self.first_update = False
+                # Only one attempt, repeating it would seek again and again
+                self.first_update = False
+                self._apply_stored(key, item_props)
+            elif self.settle > 0:
+                self.settle -= 1
+            elif item_props["percentage"] > 2:
+                self._store_changes(key, item_props)
         except Exception as e:
-            logger.error(e)
+            logger.exception(e)
+
+    def _apply_stored(self, key, item_props):
+        """Select the stored streams, as far as this file has them"""
+        self.audio = item_props["currentaudiostream"]
+        self.subtitle = self._get_subtitle(item_props)
+        self.wanted = dict(self.preferences.get(*key) or {})
+        logger.debug("Initial stored info: %s", self.wanted)
+
+        if "audio" in self.wanted:
+            audio = self.wanted["audio"]
+            stream = find_audio_stream(audio, item_props["audiostreams"])
+            if stream is None:
+                logger.info("Stored audio not available in this file")
+            else:
+                if not same_audio(audio, self.audio):
+                    logger.info("Setting audiostream: %s", stream)
+                    self.set_audio_stream(stream)
+                    self.settle = SETTLE_UPDATES
+                self.audio = audio
+
+        if "subtitle" in self.wanted:
+            subtitle = self.wanted["subtitle"] or None
+            stream = None
+            if subtitle:
+                stream = find_subtitle_stream(subtitle, item_props["subtitles"])
+            if subtitle and stream is None:
+                logger.info("Stored subtitle not available in this file")
+            else:
+                if not same_subtitle(subtitle, self.subtitle):
+                    logger.info("Setting subtitlestream: %s", stream)
+                    self.set_subtitle_stream(subtitle is not None, stream)
+                    self.settle = SETTLE_UPDATES
+                self.subtitle = subtitle
+
+    def _store_changes(self, key, item_props):
+        """Differences to the expected streams are what the user selected"""
+        audio = item_props["currentaudiostream"]
+        subtitle = self._get_subtitle(item_props)
+        audio_changed = not same_audio(self.audio, audio)
+        subtitle_changed = not same_subtitle(self.subtitle, subtitle)
+        if not audio_changed and not subtitle_changed:
+            return
+
+        # Keep the stored choice for a part the user did not touch, this file
+        # may just not have the stream.
+        if audio_changed or "audio" not in self.wanted:
+            self.wanted["audio"] = audio
+        # Without any subtitles "disabled" is not a choice
+        if item_props["subtitles"] and (
+                subtitle_changed or "subtitle" not in self.wanted):
+            self.wanted["subtitle"] = subtitle
+
+        self.preferences.set(*key, dict(self.wanted))
+        self.audio = audio
+        self.subtitle = subtitle
 
     def start(self):
         logger.debug("--> Start")
