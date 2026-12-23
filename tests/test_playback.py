@@ -125,6 +125,27 @@ class PlaybackTest(unittest.TestCase):
         self.tick(10)
         self.assertIsNone(self.preferences.get(7, 1, 1))
 
+    def test_shows_of_addons_are_kept_apart(self):
+        def item(show, episode):
+            return {"type": "episode", "tvshowid": -1, "showtitle": show, "season": 1,
+                    "episode": episode, "file": "http://server/%s/1.mkv" % episode}
+
+        def play(show, episode):
+            self.start(episode, [GER, JPN], [], file="/unused/x.mkv")
+            self.tracker._reset()
+            self.tracker.set_audio_stream.reset_mock()
+            self.props["currentaudiostream"] = GER
+            self.item = item(show, episode)
+            self.tick()
+
+        play("A", 1)
+        self.select_audio(1)
+        self.watch()
+        play("B", 2)
+        self.tracker.set_audio_stream.assert_not_called()
+        play("A", 2)
+        self.tracker.set_audio_stream.assert_called_once_with(1)
+
     def test_failed_rpc_is_survived(self):
         self.start(1, [GER], [])
         error = '{"jsonrpc":"2.0","id":1,"error":{"message":"no result"}}'

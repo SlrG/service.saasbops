@@ -1,5 +1,5 @@
 import logging
-from typing import Optional
+from typing import Optional, Tuple
 
 import xbmcaddon
 import os
@@ -50,6 +50,21 @@ def find_subtitle_stream(requested_subtitle, subtitles) -> Optional[int]:
         if same_subtitle(requested_subtitle, subtitle):
             return subtitle["index"]
     return None
+
+
+def preference_key(item_info) -> Tuple:
+    """Show, season and episode under which the selection is stored"""
+    if item_info["type"] == "episode":
+        show = item_info["tvshowid"]
+        if show <= 0:
+            # Played by an addon like Nakamori. The ID is -1 for all shows, only
+            # the title tells them apart.
+            title = item_info.get("showtitle")
+            show = "title:" + title if title else None
+        if show:
+            return show, item_info["season"], item_info["episode"]
+    # Not in the library: one preference per folder
+    return os.path.dirname(item_info["file"]), 1, 1
 
 
 # Number of updates to wait for Kodi to switch to the streams we selected.
@@ -104,12 +119,7 @@ class Tracker():
                 logger.debug("No audio stream (yet)")
                 return
 
-            if item_type == "episode":
-                key = (item_info["tvshowid"],
-                       item_info["season"], item_info["episode"])
-            else:
-                # Not in the library: one preference per folder
-                key = (os.path.dirname(item_info["file"]), 1, 1)
+            key = preference_key(item_info)
 
             logger.debug("file: %s, show/season/episode: %s, percentage: %.1f",
                          item_info["file"], key, item_props["percentage"])
